@@ -28,6 +28,15 @@ Extend `Term`, with a name ending in `Term`, and register rules for it:
 | `TermPicked`     | what an open term is filled in with (the last answer)      | nothing                              |
 | `DealRuns`       | what becomes of terms that run over time                   | they can't be given                  |
 
+Rules about a deal are also given what it was put as (`putAs`, such as the proposal in a meeting), or `null`, so a rule
+set can treat its own deals differently.
+
+A kind is one exact class. A term whose class extends another kind's is a kind of its own, though the other's rules are
+for it too (`termIs` is `instanceof`).
+
+Two checks are `settle`'s own, not rules, as a deal makes no sense without them: the same thing isn't given twice, and a
+treaty is signed by both, one to a deal at most.
+
 Give each rule an id, so a rule set can replace it with its own. The rules that belong to one kind should be for terms of
 that class only, in their criteria: `termIs(kind)`, `kindIs(kind)` and `choosing(kind)` say so.
 

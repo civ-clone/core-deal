@@ -1,4 +1,5 @@
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
+import DataObject from '@civ-clone/core-data-object/DataObject';
 import Deal from './Deal';
 /** When each sort of term is given, the lower the sooner. There is room between them for another sort. */
 export declare enum Order {
@@ -15,10 +16,11 @@ export declare enum Order {
  *  once. Terms that run over time are left until last, to `DealRuns`.
  *
  * Nothing is checked here: `settle` does that, unless the rules carry out a deal nobody accepted. A rule that throws
- *  stops it there, with what went before already done.
+ *  stops it there, with what went before already done. `putAs` is as `settle` has it.
  */
 export declare const carryOut: (
   deal: Deal,
-  ruleRegistry?: RuleRegistry
+  ruleRegistry?: RuleRegistry,
+  putAs?: DataObject | null
 ) => Promise<void>;
 export default carryOut;

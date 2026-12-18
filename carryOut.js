@@ -15,9 +15,9 @@ var Order;
     /** Anything to do with a third player: war on them, or ending a treaty with them. */
     Order[Order["ThirdPlayer"] = 3000] = "ThirdPlayer";
 })(Order = exports.Order || (exports.Order = {}));
-const orderOf = (term, deal, ruleRegistry) => {
+const orderOf = (term, deal, ruleRegistry, putAs) => {
     var _a;
-    const answers = ruleRegistry.process(TermOrder_1.default, term, deal);
+    const answers = ruleRegistry.process(TermOrder_1.default, term, deal, putAs);
     return (_a = answers[answers.length - 1]) !== null && _a !== void 0 ? _a : Order.HandedOver;
 };
 /**
@@ -26,9 +26,9 @@ const orderOf = (term, deal, ruleRegistry) => {
  *  once. Terms that run over time are left until last, to `DealRuns`.
  *
  * Nothing is checked here: `settle` does that, unless the rules carry out a deal nobody accepted. A rule that throws
- *  stops it there, with what went before already done.
+ *  stops it there, with what went before already done. `putAs` is as `settle` has it.
  */
-const carryOut = async (deal, ruleRegistry = RuleRegistry_1.instance) => {
+const carryOut = async (deal, ruleRegistry = RuleRegistry_1.instance, putAs = null) => {
     if (deal.isOpen()) {
         throw new TypeError("A deal with a term still open can't be carried out.");
     }
@@ -36,17 +36,18 @@ const carryOut = async (deal, ruleRegistry = RuleRegistry_1.instance) => {
         .terms()
         .filter((term, index, all) => !term.runs() &&
         !(term.isTreaty() &&
-            all
-                .slice(0, index)
-                .some((earlier) => earlier.constructor === term.constructor)))
-        .map((term) => [orderOf(term, deal, ruleRegistry), term])
+            all.slice(0, index).some((earlier) => earlier.isTreaty())))
+        .map((term) => [
+        orderOf(term, deal, ruleRegistry, putAs),
+        term,
+    ])
         // Stable, so those with the same order stay as `terms()` has them.
         .sort(([a], [b]) => a - b);
     for (const [, term] of terms) {
-        await Promise.all(ruleRegistry.process(TermCarriedOut_1.default, term, deal));
+        await Promise.all(ruleRegistry.process(TermCarriedOut_1.default, term, deal, putAs));
     }
     if (deal.terms().some((term) => term.runs())) {
-        await Promise.all(ruleRegistry.process(DealRuns_1.default, deal));
+        await Promise.all(ruleRegistry.process(DealRuns_1.default, deal, putAs));
     }
 };
 exports.carryOut = carryOut;

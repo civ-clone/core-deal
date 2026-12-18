@@ -34,6 +34,13 @@ describe('Deal', (): void => {
     expect(() => new Deal(a, b, new CoinsTerm(a, a, 1))).throw(TypeError);
   });
 
+  it('takes a term once', (): void => {
+    const { a, b } = game(),
+      open = new OpenTerm(a, b, [SecretTerm], b);
+
+    expect(() => new Deal(a, b, open, open)).throw(TypeError);
+  });
+
   it('isn’t changed by changing the list it was made from, or the one it gives out', (): void => {
     const { a, b } = game(),
       terms = [new CoinsTerm(a, b, 1)],

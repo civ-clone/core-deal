@@ -3,6 +3,7 @@ import {
   instance as ruleRegistryInstance,
 } from '@civ-clone/core-rule/RuleRegistry';
 import { choicesOf, inRules } from './terms';
+import DataObject from '@civ-clone/core-data-object/DataObject';
 import Deal from './Deal';
 import DealRuns from './Rules/DealRuns';
 import DealValid from './Rules/DealValid';
@@ -46,60 +47,78 @@ export class DealFailure {
   }
 }
 
+// What the checks are made with: the rules, and what the deal was put as.
+type Context = { putAs: DataObject | null; ruleRegistry: RuleRegistry };
+
 const allow = (answers: boolean[]): boolean =>
     answers.every((answer) => answer),
+  // `deal` with `open` filled in, or taken off it.
+  filledIn = (deal: Deal, open: OpenTerm, picked: Term | null): Deal =>
+    new Deal(
+      deal.by(),
+      deal.other(),
+      ...deal
+        .terms()
+        .flatMap((term) =>
+          term !== open ? [term] : picked === null ? [] : [picked]
+        )
+    ),
   termFailure = (
     term: Term,
     deal: Deal,
-    ruleRegistry: RuleRegistry
+    { putAs, ruleRegistry }: Context
   ): DealFailure | null => {
     if (!inRules(term.sourceClass(), ruleRegistry)) {
       return new DealFailure('not-in-rules', term);
     }
 
-    if (!allow(ruleRegistry.process(TermAvailable, term, deal))) {
+    if (!allow(ruleRegistry.process(TermAvailable, term, deal, putAs))) {
       return new DealFailure('unavailable', term);
     }
 
     const given = term.runs()
-      ? ruleRegistry.get(DealRuns).some((rule) => rule.validate(deal))
+      ? ruleRegistry.get(DealRuns).some((rule) => rule.validate(deal, putAs))
       : ruleRegistry
           .get(TermCarriedOut)
-          .some((rule) => rule.validate(term, deal));
+          .some((rule) => rule.validate(term, deal, putAs));
 
-    if (!given || !allow(ruleRegistry.process(TermValid, term, deal))) {
+    if (!given || !allow(ruleRegistry.process(TermValid, term, deal, putAs))) {
       return new DealFailure('invalid', term);
     }
 
     return null;
   },
-  // What an open term could be filled in with: each choice that could be put down now and isn't on the deal already.
-  choicesFor = (
+  // Whether `picked` can fill in `open`: it is of one of its kinds, is between the same two, isn't on the deal already,
+  //  and could be given. Never a treaty, as that takes both players to sign.
+  fits = (
+    picked: Term,
     open: OpenTerm,
     deal: Deal,
-    ruleRegistry: RuleRegistry
-  ): Term[] =>
+    context: Context
+  ): boolean =>
+    open.kinds().some((kind) => picked.constructor === kind) &&
+    picked.from() === open.from() &&
+    picked.to() === open.to() &&
+    !picked.isTreaty() &&
+    !deal.terms().some((term) => picked.isSameAs(term)) &&
+    termFailure(picked, filledIn(deal, open, picked), context) === null,
+  choicesFor = (open: OpenTerm, deal: Deal, context: Context): Term[] =>
     open
       .kinds()
-      .flatMap((kind) => choicesOf(open.from(), open.to(), kind, ruleRegistry))
-      .filter(
-        (choice) =>
-          !deal.terms().some((term) => choice.isSameAs(term)) &&
-          termFailure(choice, deal, ruleRegistry) === null
-      ),
-  dealFailure = (
-    deal: Deal,
-    ruleRegistry: RuleRegistry
-  ): DealFailure | null => {
+      .flatMap((kind) =>
+        choicesOf(open.from(), open.to(), kind, context.ruleRegistry)
+      )
+      .filter((choice) => fits(choice, open, deal, context)),
+  dealFailure = (deal: Deal, context: Context): DealFailure | null => {
     const terms = deal.terms();
 
     for (const term of terms) {
       const failure =
         term instanceof OpenTerm
-          ? term.optional() || choicesFor(term, deal, ruleRegistry).length > 0
+          ? term.optional() || choicesFor(term, deal, context).length > 0
             ? null
             : new DealFailure('nothing-to-pick', term)
-          : termFailure(term, deal, ruleRegistry);
+          : termFailure(term, deal, context);
 
       if (failure !== null) {
         return failure;
@@ -126,32 +145,38 @@ const allow = (answers: boolean[]): boolean =>
       return new DealFailure('treaty', treaty);
     }
 
-    return allow(ruleRegistry.process(DealValid, deal))
+    return allow(context.ruleRegistry.process(DealValid, deal, context.putAs))
       ? null
       : new DealFailure('together');
   };
 
 /**
  * Why `deal` couldn't be made as it stands, or `null` if it could. An open term is checked for having something to be
- *  filled in with. Nothing is asked of anyone and nothing changes.
+ *  filled in with. Nothing is asked of anyone and nothing changes. `putAs` is as `settle` has it.
  */
 export const checkDeal = (
   deal: Deal,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
-): DealFailure | null => dealFailure(deal, ruleRegistry);
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  putAs: DataObject | null = null
+): DealFailure | null => dealFailure(deal, { putAs, ruleRegistry });
 
 /**
  * Makes `deal` ready to be carried out: checks it, has each open term filled in by whoever it names (`TermPicked`), and
  *  checks it again, as something may have changed meanwhile. Answers the deal to carry out, with every term said
  *  exactly, or why there isn't one. What an open term offers leaves out anything on the deal already.
  *
- * What the player who put the deal gives is filled in first, so whoever accepts has the first pick.
+ * What the player who put the deal gives is filled in first. So where each fills in what they get, as when exchanging
+ *  knowledge, the player it was put to picks first.
+ *
+ * `putAs` is what the deal was put as, for the rules to tell one sort from another: in a meeting, the proposal.
  */
 export const settle = async (
   deal: Deal,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  putAs: DataObject | null = null
 ): Promise<Deal | DealFailure> => {
-  const failure = dealFailure(deal, ruleRegistry);
+  const context = { putAs, ruleRegistry },
+    failure = dealFailure(deal, context);
 
   if (failure !== null || !deal.isOpen()) {
     return failure ?? deal;
@@ -159,39 +184,35 @@ export const settle = async (
 
   let settled = deal;
 
-  for (const term of deal.terms()) {
-    if (!(term instanceof OpenTerm)) {
+  for (const open of deal.terms()) {
+    if (!(open instanceof OpenTerm)) {
       continue;
     }
 
-    const choices = choicesFor(term, settled, ruleRegistry),
-      answers =
+    const choices = choicesFor(open, settled, context);
+
+    if (choices.length === 0 && !open.optional()) {
+      return new DealFailure('nothing-to-pick', open);
+    }
+
+    const answers =
         choices.length > 0
           ? await Promise.all(
-              ruleRegistry.process(TermPicked, term, choices, settled)
+              ruleRegistry.process(TermPicked, open, choices, settled, putAs)
             )
           : [],
       picked = answers[answers.length - 1] ?? null;
 
-    if (picked === null ? !term.optional() : !choices.includes(picked)) {
-      return new DealFailure(
-        choices.length > 0 ? 'not-picked' : 'nothing-to-pick',
-        term
-      );
+    if (
+      picked === null ? !open.optional() : !fits(picked, open, settled, context)
+    ) {
+      return new DealFailure('not-picked', open);
     }
 
-    settled = new Deal(
-      deal.by(),
-      deal.other(),
-      ...settled
-        .terms()
-        .flatMap((other) =>
-          other !== term ? [other] : picked === null ? [] : [picked]
-        )
-    );
+    settled = filledIn(settled, open, picked);
   }
 
-  return dealFailure(settled, ruleRegistry) ?? settled;
+  return dealFailure(settled, context) ?? settled;
 };
 
 export default settle;

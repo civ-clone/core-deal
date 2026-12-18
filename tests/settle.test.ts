@@ -8,6 +8,7 @@ import {
 } from './lib/kinds';
 import { DealFailure, checkDeal, settle } from '../settle';
 import { Term, TermType } from '../Term';
+import Criterion from '@civ-clone/core-rule/Criterion';
 import Deal from '../Deal';
 import DealRuns from '../Rules/DealRuns';
 import DealValid from '../Rules/DealValid';
@@ -175,6 +176,24 @@ describe('settle', (): void => {
     ).null;
   });
 
+  it('tells the rules what the deal was put as, so they can tell one from another', async (): Promise<void> => {
+    const { a, b, ruleRegistry } = game(CoinsTerm),
+      favourite = new Deal(a, b),
+      deal = new Deal(a, b, new CoinsTerm(a, b, 1));
+
+    ruleRegistry.register(
+      new TermValid(
+        new Effect(
+          (term: Term, deal: Deal, putAs: unknown): boolean =>
+            putAs === favourite
+        )
+      )
+    );
+
+    expect(await settle(deal, ruleRegistry, favourite)).equal(deal);
+    expect(await reason(deal, ruleRegistry)).equal('invalid');
+  });
+
   describe('with open terms', (): void => {
     const exchange = (theirs: string[], ours: string[]) => {
       const setup = game(SecretTerm),
@@ -273,11 +292,11 @@ describe('settle', (): void => {
       );
     });
 
-    it('refuses when nobody picks, or with something that wasn’t offered', async (): Promise<void> => {
+    it('refuses when nobody picks, or with something that couldn’t be given', async (): Promise<void> => {
       const { a, b, ruleRegistry } = exchange([], ['fire']),
         deal = () => new Deal(a, b, new OpenTerm(a, b, [SecretTerm], b));
 
-      for (const answer of [null, new SecretTerm(a, b, 'steam')]) {
+      for (const answer of [null, new TruceTerm(a, b)]) {
         ruleRegistry.replace(
           'test:picked',
           new TermPicked('test:picked', new Effect((): Term | null => answer))
@@ -289,6 +308,79 @@ describe('settle', (): void => {
       ruleRegistry.unregister(ruleRegistry.getById('test:picked')!);
 
       expect(await reason(deal(), ruleRegistry)).equal('not-picked');
+    });
+
+    it('takes a pick that wasn’t offered if it could be given, such as fewer coins', async (): Promise<void> => {
+      const { a, b, ruleRegistry } = game(CoinsTerm, SecretTerm),
+        settled = async (pick: Term) => {
+          ruleRegistry
+            .filter((rule) => rule instanceof TermPicked)
+            .forEach((rule) => ruleRegistry.unregister(rule));
+          ruleRegistry.register(new TermPicked(new Effect((): Term => pick)));
+
+          return settle(
+            new Deal(a, b, new OpenTerm(a, b, [CoinsTerm], a)),
+            ruleRegistry
+          );
+        },
+        few = new CoinsTerm(a, b, 50);
+
+      ruleRegistry.register(
+        new TermChoices(
+          choosing(CoinsTerm),
+          new Effect((from: Player, to: Player): Term[] => [
+            new CoinsTerm(from, to, 100),
+          ])
+        ),
+        new TermValid(
+          termIs(CoinsTerm),
+          new Effect((term: Term): boolean => (term as CoinsTerm).amount <= 100)
+        )
+      );
+
+      expect(((await settled(few)) as Deal).terms()).eql([few]);
+
+      // Too many, from the other player, or of another kind.
+      for (const pick of [
+        new CoinsTerm(a, b, 101),
+        new CoinsTerm(b, a, 50),
+        new SecretTerm(a, b, 'fire'),
+      ]) {
+        expect(((await settled(pick)) as DealFailure).reason).equal(
+          'not-picked'
+        );
+      }
+    });
+
+    it('can be filled in with something that runs, but never a treaty', async (): Promise<void> => {
+      const { a, b, ruleRegistry } = game(RentTerm, TruceTerm);
+
+      ruleRegistry.register(
+        new TermChoices(
+          new Effect((from: Player, to: Player, kind: TermType): Term[] => [
+            new kind(from, to),
+          ])
+        ),
+        new DealRuns(
+          new Criterion((deal: Deal): boolean =>
+            deal.terms().some((term) => term.runs())
+          ),
+          new Effect((): void => {})
+        )
+      );
+
+      expect(
+        checkDeal(
+          new Deal(a, b, new OpenTerm(a, b, [RentTerm], b)),
+          ruleRegistry
+        )
+      ).null;
+      expect(
+        checkDeal(
+          new Deal(a, b, new OpenTerm(a, b, [TruceTerm], b)),
+          ruleRegistry
+        )!.reason
+      ).equal('nothing-to-pick');
     });
 
     it('lets an optional one be filled in with nothing, which takes it off the deal', async (): Promise<void> => {

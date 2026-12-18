@@ -1,3 +1,4 @@
+import DataObject from '@civ-clone/core-data-object/DataObject';
 import Deal from '../Deal';
 import Rule from '@civ-clone/core-rule/Rule';
 import Term from '../Term';
@@ -7,7 +8,7 @@ import Term from '../Term';
  *  are `DealRuns`'.
  */
 export class TermCarriedOut extends Rule<
-  [term: Term, deal: Deal],
+  [term: Term, deal: Deal, putAs: DataObject | null],
   void | Promise<void>
 > {}
 

@@ -13,6 +13,9 @@ class Deal extends DataObject_1.DataObject {
         if (by === other) {
             throw new TypeError('A deal is between two players.');
         }
+        if (new Set(terms).size !== terms.length) {
+            throw new TypeError('A term goes on a deal once.');
+        }
         const players = [by, other];
         terms.forEach((term) => {
             if (!players.includes(term.from()) ||

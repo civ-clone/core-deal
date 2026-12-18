@@ -30,6 +30,10 @@ export class Deal extends DataObject implements IDeal {
       throw new TypeError('A deal is between two players.');
     }
 
+    if (new Set(terms).size !== terms.length) {
+      throw new TypeError('A term goes on a deal once.');
+    }
+
     const players = [by, other];
 
     terms.forEach((term) => {

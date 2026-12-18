@@ -1,3 +1,4 @@
+import DataObject from '@civ-clone/core-data-object/DataObject';
 import Deal from '../Deal';
 import Rule from '@civ-clone/core-rule/Rule';
 import Term from '../Term';
@@ -6,7 +7,7 @@ import Term from '../Term';
  *  since. It can unless a rule says no.
  */
 export declare class TermValid extends Rule<
-  [term: Term, deal: Deal],
+  [term: Term, deal: Deal, putAs: DataObject | null],
   boolean
 > {}
 export default TermValid;
