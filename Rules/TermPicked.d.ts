@@ -1,0 +1,13 @@
+import Deal from '../Deal';
+import OpenTerm from '../OpenTerm';
+import Rule from '@civ-clone/core-rule/Rule';
+import Term from '../Term';
+/**
+ * What an open term is filled in with, from `choices`: whoever fills it in is asked. The last rule to answer is the one
+ *  that counts, and `null` is nothing.
+ */
+export declare class TermPicked extends Rule<
+  [term: OpenTerm, choices: Term[], deal: Deal],
+  Term | null | Promise<Term | null>
+> {}
+export default TermPicked;
