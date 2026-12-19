@@ -1,6 +1,7 @@
 import { RuleRegistry } from '@civ-clone/core-rule/RuleRegistry';
 import DataObject from '@civ-clone/core-data-object/DataObject';
 import Deal from './Deal';
+import Player from '@civ-clone/core-player/Player';
 import Term from './Term';
 /**
  * Why a deal can't be made:
@@ -35,6 +36,20 @@ export declare class DealFailure {
  */
 export declare const checkDeal: (
   deal: Deal,
+  ruleRegistry?: RuleRegistry,
+  putAs?: DataObject | null
+) => DealFailure | null;
+/**
+ * Why `player` couldn't keep their side of `deal`, or `null` if they could: for putting one to someone who answers later,
+ *  when a check of both sides would tell `player` what the other has. The other's terms are only checked for being kinds
+ *  the game has, and an open term not at all. Accepting it still needs `checkDeal` or `settle`.
+ *
+ * The rules are asked about `player`'s terms as ever, so one that looks at whom a term is given to can still say
+ *  something of them: `putAs` is how it can tell.
+ */
+export declare const checkSide: (
+  deal: Deal,
+  player: Player,
   ruleRegistry?: RuleRegistry,
   putAs?: DataObject | null
 ) => DealFailure | null;

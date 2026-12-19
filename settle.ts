@@ -8,6 +8,7 @@ import Deal from './Deal';
 import DealRuns from './Rules/DealRuns';
 import DealValid from './Rules/DealValid';
 import OpenTerm from './OpenTerm';
+import Player from '@civ-clone/core-player/Player';
 import Term from './Term';
 import TermAvailable from './Rules/TermAvailable';
 import TermCarriedOut from './Rules/TermCarriedOut';
@@ -109,6 +110,34 @@ const allow = (answers: boolean[]): boolean =>
         choicesOf(open.from(), open.to(), kind, context.ruleRegistry)
       )
       .filter((choice) => fits(choice, open, deal, context)),
+  // What is wrong with how it is written down, whatever anyone has.
+  shapeFailure = (deal: Deal): DealFailure | null => {
+    const terms = deal.terms(),
+      repeated = terms.find((term, index) =>
+        terms.slice(0, index).some((earlier) => term.isSameAs(earlier))
+      );
+
+    if (repeated !== undefined) {
+      return new DealFailure('repeated', repeated);
+    }
+
+    const treaties = terms.filter((term) => term.isTreaty()),
+      [treaty, countersigned] = treaties;
+
+    return treaty !== undefined &&
+      (treaties.length !== 2 ||
+        treaty.constructor !== countersigned.constructor ||
+        treaty.from() === countersigned.from())
+      ? new DealFailure('treaty', treaty)
+      : null;
+  },
+  togetherFailure = (
+    deal: Deal,
+    { putAs, ruleRegistry }: Context
+  ): DealFailure | null =>
+    allow(ruleRegistry.process(DealValid, deal, putAs))
+      ? null
+      : new DealFailure('together'),
   dealFailure = (deal: Deal, context: Context): DealFailure | null => {
     const terms = deal.terms();
 
@@ -125,29 +154,7 @@ const allow = (answers: boolean[]): boolean =>
       }
     }
 
-    const repeated = terms.find((term, index) =>
-      terms.slice(0, index).some((earlier) => term.isSameAs(earlier))
-    );
-
-    if (repeated !== undefined) {
-      return new DealFailure('repeated', repeated);
-    }
-
-    const treaties = terms.filter((term) => term.isTreaty()),
-      [treaty, countersigned] = treaties;
-
-    if (
-      treaty !== undefined &&
-      (treaties.length !== 2 ||
-        treaty.constructor !== countersigned.constructor ||
-        treaty.from() === countersigned.from())
-    ) {
-      return new DealFailure('treaty', treaty);
-    }
-
-    return allow(context.ruleRegistry.process(DealValid, deal, context.putAs))
-      ? null
-      : new DealFailure('together');
+    return shapeFailure(deal) ?? togetherFailure(deal, context);
   };
 
 /**
@@ -159,6 +166,50 @@ export const checkDeal = (
   ruleRegistry: RuleRegistry = ruleRegistryInstance,
   putAs: DataObject | null = null
 ): DealFailure | null => dealFailure(deal, { putAs, ruleRegistry });
+
+/**
+ * Why `player` couldn't keep their side of `deal`, or `null` if they could: for putting one to someone who answers later,
+ *  when a check of both sides would tell `player` what the other has. The other's terms are only checked for being kinds
+ *  the game has, and an open term not at all. Accepting it still needs `checkDeal` or `settle`.
+ *
+ * The rules are asked about `player`'s terms as ever, so one that looks at whom a term is given to can still say
+ *  something of them: `putAs` is how it can tell.
+ */
+export const checkSide = (
+  deal: Deal,
+  player: Player,
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  putAs: DataObject | null = null
+): DealFailure | null => {
+  const context = { putAs, ruleRegistry },
+    closed = deal.terms().filter((term) => !(term instanceof OpenTerm)),
+    unknown = closed.find((term) => !inRules(term.sourceClass(), ruleRegistry));
+
+  if (unknown !== undefined) {
+    return new DealFailure('not-in-rules', unknown);
+  }
+
+  for (const term of closed) {
+    const failure =
+      term.from() === player ? termFailure(term, deal, context) : null;
+
+    if (failure !== null) {
+      return failure;
+    }
+  }
+
+  return (
+    shapeFailure(deal) ??
+    togetherFailure(
+      new Deal(
+        deal.by(),
+        deal.other(),
+        ...closed.filter((term) => term.from() === player || term.isTreaty())
+      ),
+      context
+    )
+  );
+};
 
 /**
  * Makes `deal` ready to be carried out: checks it, has each open term filled in by whoever it names (`TermPicked`), and

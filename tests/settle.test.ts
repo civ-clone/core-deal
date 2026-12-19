@@ -6,7 +6,7 @@ import {
   TruceTerm,
   game,
 } from './lib/kinds';
-import { DealFailure, checkDeal, settle } from '../settle';
+import { DealFailure, checkDeal, checkSide, settle } from '../settle';
 import { Term, TermType } from '../Term';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Deal from '../Deal';
@@ -465,6 +465,108 @@ describe('settle', (): void => {
       );
 
       expect(asked.map(([, choices]) => choices)).eql([['iron']]);
+    });
+  });
+
+  describe('checkSide', (): void => {
+    const why = (
+      deal: Deal,
+      player: Player,
+      ruleRegistry: RuleRegistry
+    ): string | null => checkSide(deal, player, ruleRegistry)?.reason ?? null;
+
+    it('checks what one player gives, and says nothing of what the other can', (): void => {
+      const { a, b, ruleRegistry } = game(CoinsTerm),
+        purse = new Map([
+          [a, 5],
+          [b, 1],
+        ]),
+        coins = (from: Player, to: Player, amount: number) =>
+          new CoinsTerm(from, to, amount);
+
+      ruleRegistry.register(
+        new TermValid(
+          termIs(CoinsTerm),
+          new Effect(
+            (term: Term): boolean =>
+              (term as CoinsTerm).amount <= purse.get(term.from())!
+          )
+        )
+      );
+
+      const deal = new Deal(a, b, coins(a, b, 5), coins(b, a, 2));
+
+      expect(why(deal, a, ruleRegistry)).null;
+      expect(why(deal, b, ruleRegistry)).equal('invalid');
+      expect(checkDeal(deal, ruleRegistry)!.reason).equal('invalid');
+      expect(why(new Deal(a, b, coins(a, b, 6)), a, ruleRegistry)).equal(
+        'invalid'
+      );
+    });
+
+    it('refuses a kind the game doesn’t have on either side, and a deal written down wrongly', (): void => {
+      const { a, b, ruleRegistry } = game(CoinsTerm, TruceTerm);
+
+      expect(
+        why(new Deal(a, b, new SecretTerm(b, a, 'x')), a, ruleRegistry)
+      ).equal('not-in-rules');
+      expect(why(new Deal(a, b, new TruceTerm(a, b)), a, ruleRegistry)).equal(
+        'treaty'
+      );
+      expect(
+        why(
+          new Deal(a, b, new CoinsTerm(b, a, 1), new CoinsTerm(b, a, 1)),
+          a,
+          ruleRegistry
+        )
+      ).equal('repeated');
+    });
+
+    it('asks whether the deal holds together of their side, and the treaties on it', (): void => {
+      const { a, b, ruleRegistry } = game(CoinsTerm, TruceTerm),
+        asked: string[][] = [];
+
+      ruleRegistry.register(
+        new DealValid(
+          new Effect((deal: Deal): boolean => {
+            asked.push(deal.terms().map((term) => term.constructor.name));
+
+            return false;
+          })
+        )
+      );
+
+      expect(
+        why(
+          new Deal(
+            a,
+            b,
+            new TruceTerm(a, b),
+            new TruceTerm(b, a),
+            new CoinsTerm(b, a, 1)
+          ),
+          a,
+          ruleRegistry
+        )
+      ).equal('together');
+      expect(asked).eql([['TruceTerm', 'TruceTerm']]);
+    });
+
+    it('leaves an open term to whoever fills it in', (): void => {
+      const { a, b, ruleRegistry } = game(SecretTerm);
+
+      expect(
+        why(
+          new Deal(
+            a,
+            b,
+            new OpenTerm(a, b, [SecretTerm] as TermType[], b),
+            new OpenTerm(b, a, [SecretTerm] as TermType[], a)
+          ),
+          a,
+          ruleRegistry
+        )
+      ).null;
     });
   });
 });

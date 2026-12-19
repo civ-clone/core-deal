@@ -7,7 +7,8 @@ term, knows nothing of talks, and depends on players and rules alone.
 - **`OpenTerm`** is a term left for one of the two to fill in when the deal is accepted: "an advance of your choice".
 - **`Deal`** is the two players, which of them put it, and what each gives. Either may give nothing.
 - **`settle(deal)`** checks a deal, has its open terms filled in, and checks it again. It answers the deal to carry out,
-  or a `DealFailure`. `checkDeal(deal)` only checks.
+  or a `DealFailure`. `checkDeal(deal)` only checks, and `checkSide(deal, player)`
+  checks one player's side, for a deal someone answers later.
 - **`carryOut(deal)`** gives each term, in order. It checks nothing, so settle a deal first, unless the rules carry out
   one that nobody accepted.
 

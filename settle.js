@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.settle = exports.checkDeal = exports.DealFailure = void 0;
+exports.settle = exports.checkSide = exports.checkDeal = exports.DealFailure = void 0;
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const terms_1 = require("./terms");
 const Deal_1 = require("./Deal");
@@ -50,7 +50,24 @@ fits = (picked, open, deal, context) => open.kinds().some((kind) => picked.const
     termFailure(picked, filledIn(deal, open, picked), context) === null, choicesFor = (open, deal, context) => open
     .kinds()
     .flatMap((kind) => (0, terms_1.choicesOf)(open.from(), open.to(), kind, context.ruleRegistry))
-    .filter((choice) => fits(choice, open, deal, context)), dealFailure = (deal, context) => {
+    .filter((choice) => fits(choice, open, deal, context)), 
+// What is wrong with how it is written down, whatever anyone has.
+shapeFailure = (deal) => {
+    const terms = deal.terms(), repeated = terms.find((term, index) => terms.slice(0, index).some((earlier) => term.isSameAs(earlier)));
+    if (repeated !== undefined) {
+        return new DealFailure('repeated', repeated);
+    }
+    const treaties = terms.filter((term) => term.isTreaty()), [treaty, countersigned] = treaties;
+    return treaty !== undefined &&
+        (treaties.length !== 2 ||
+            treaty.constructor !== countersigned.constructor ||
+            treaty.from() === countersigned.from())
+        ? new DealFailure('treaty', treaty)
+        : null;
+}, togetherFailure = (deal, { putAs, ruleRegistry }) => allow(ruleRegistry.process(DealValid_1.default, deal, putAs))
+    ? null
+    : new DealFailure('together'), dealFailure = (deal, context) => {
+    var _a;
     const terms = deal.terms();
     for (const term of terms) {
         const failure = term instanceof OpenTerm_1.default
@@ -62,20 +79,7 @@ fits = (picked, open, deal, context) => open.kinds().some((kind) => picked.const
             return failure;
         }
     }
-    const repeated = terms.find((term, index) => terms.slice(0, index).some((earlier) => term.isSameAs(earlier)));
-    if (repeated !== undefined) {
-        return new DealFailure('repeated', repeated);
-    }
-    const treaties = terms.filter((term) => term.isTreaty()), [treaty, countersigned] = treaties;
-    if (treaty !== undefined &&
-        (treaties.length !== 2 ||
-            treaty.constructor !== countersigned.constructor ||
-            treaty.from() === countersigned.from())) {
-        return new DealFailure('treaty', treaty);
-    }
-    return allow(context.ruleRegistry.process(DealValid_1.default, deal, context.putAs))
-        ? null
-        : new DealFailure('together');
+    return (_a = shapeFailure(deal)) !== null && _a !== void 0 ? _a : togetherFailure(deal, context);
 };
 /**
  * Why `deal` couldn't be made as it stands, or `null` if it could. An open term is checked for having something to be
@@ -83,6 +87,29 @@ fits = (picked, open, deal, context) => open.kinds().some((kind) => picked.const
  */
 const checkDeal = (deal, ruleRegistry = RuleRegistry_1.instance, putAs = null) => dealFailure(deal, { putAs, ruleRegistry });
 exports.checkDeal = checkDeal;
+/**
+ * Why `player` couldn't keep their side of `deal`, or `null` if they could: for putting one to someone who answers later,
+ *  when a check of both sides would tell `player` what the other has. The other's terms are only checked for being kinds
+ *  the game has, and an open term not at all. Accepting it still needs `checkDeal` or `settle`.
+ *
+ * The rules are asked about `player`'s terms as ever, so one that looks at whom a term is given to can still say
+ *  something of them: `putAs` is how it can tell.
+ */
+const checkSide = (deal, player, ruleRegistry = RuleRegistry_1.instance, putAs = null) => {
+    var _a;
+    const context = { putAs, ruleRegistry }, closed = deal.terms().filter((term) => !(term instanceof OpenTerm_1.default)), unknown = closed.find((term) => !(0, terms_1.inRules)(term.sourceClass(), ruleRegistry));
+    if (unknown !== undefined) {
+        return new DealFailure('not-in-rules', unknown);
+    }
+    for (const term of closed) {
+        const failure = term.from() === player ? termFailure(term, deal, context) : null;
+        if (failure !== null) {
+            return failure;
+        }
+    }
+    return ((_a = shapeFailure(deal)) !== null && _a !== void 0 ? _a : togetherFailure(new Deal_1.default(deal.by(), deal.other(), ...closed.filter((term) => term.from() === player || term.isTreaty())), context));
+};
+exports.checkSide = checkSide;
 /**
  * Makes `deal` ready to be carried out: checks it, has each open term filled in by whoever it names (`TermPicked`), and
  *  checks it again, as something may have changed meanwhile. Answers the deal to carry out, with every term said
