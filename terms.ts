@@ -3,6 +3,7 @@ import {
   instance as ruleRegistryInstance,
 } from '@civ-clone/core-rule/RuleRegistry';
 import { Term, TermType } from './Term';
+import Deal from './Deal';
 import Player from '@civ-clone/core-player/Player';
 import TermChoices from './Rules/TermChoices';
 import TermInRules from './Rules/TermInRules';
@@ -29,12 +30,13 @@ export const choicesOf = (
     ? ruleRegistry.process(TermChoices, from, to, kind).flat()
     : [];
 
-/** What a term is worth to `player`, in gold (`TermValue`). */
+/** What a term is worth to `player`, in gold (`TermValue`), on `deal` if it is on one. */
 export const valueOf = (
   term: Term,
   player: Player,
-  ruleRegistry: RuleRegistry = ruleRegistryInstance
+  ruleRegistry: RuleRegistry = ruleRegistryInstance,
+  deal: Deal | null = null
 ): number =>
   ruleRegistry
-    .process(TermValue, term, player)
+    .process(TermValue, term, player, deal)
     .reduce((total, value) => total + value, 0);

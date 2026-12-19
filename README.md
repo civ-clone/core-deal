@@ -22,7 +22,7 @@ Extend `Term`, with a name ending in `Term`, and register rules for it:
 | `TermValid`      | whether it can still be given (every answer: yes)           | it can                               |
 | `DealValid`      | whether a deal's terms can go together (every answer: yes)  | they can                             |
 | `TermChoices`    | what of this kind a player could give another              | nothing                              |
-| `TermValue`      | what it is worth to a player, in gold (added up)           | nothing                              |
+| `TermValue`      | what it is worth to a player on a deal, in gold (added up) | nothing                              |
 | `TermOrder`      | when in the deal it is given (the last answer)             | `Order.HandedOver`                   |
 | `TermCarriedOut` | gives it                                                   | it can't be given, so no deal has it |
 | `TermPicked`     | what an open term is filled in with (the last answer)      | nothing                              |

@@ -1,4 +1,5 @@
 import { CoinsTerm, SecretTerm, game } from './lib/kinds';
+import Deal from '../Deal';
 import { choicesOf, inRules, valueOf } from '../terms';
 import Effect from '@civ-clone/core-rule/Effect';
 import Player from '@civ-clone/core-player/Player';
@@ -58,5 +59,29 @@ describe('terms', (): void => {
 
     expect(valueOf(coins, b, ruleRegistry)).equal(6);
     expect(valueOf(coins, a, ruleRegistry)).equal(-4);
+  });
+
+  it('may be worth something else beside what else is on the deal', (): void => {
+    const { a, b, ruleRegistry } = game(CoinsTerm),
+      coins = new CoinsTerm(a, b, 5);
+
+    ruleRegistry.register(
+      new TermValue(
+        new Effect(
+          (term: Term, player: Player, deal: Deal | null): number =>
+            deal?.terms().length ?? 0
+        )
+      )
+    );
+
+    expect(valueOf(coins, b, ruleRegistry)).equal(0);
+    expect(
+      valueOf(
+        coins,
+        b,
+        ruleRegistry,
+        new Deal(a, b, coins, new CoinsTerm(a, b, 1))
+      )
+    ).equal(2);
   });
 });

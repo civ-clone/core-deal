@@ -16,9 +16,9 @@ const choicesOf = (from, to, kind, ruleRegistry = RuleRegistry_1.instance) => (0
     ? ruleRegistry.process(TermChoices_1.default, from, to, kind).flat()
     : [];
 exports.choicesOf = choicesOf;
-/** What a term is worth to `player`, in gold (`TermValue`). */
-const valueOf = (term, player, ruleRegistry = RuleRegistry_1.instance) => ruleRegistry
-    .process(TermValue_1.default, term, player)
+/** What a term is worth to `player`, in gold (`TermValue`), on `deal` if it is on one. */
+const valueOf = (term, player, ruleRegistry = RuleRegistry_1.instance, deal = null) => ruleRegistry
+    .process(TermValue_1.default, term, player, deal)
     .reduce((total, value) => total + value, 0);
 exports.valueOf = valueOf;
 //# sourceMappingURL=terms.js.map
