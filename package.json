@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/core-deal",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Deals for civ-clone: what each of two players gives the other, agreed and carried out as a whole. It has no kinds of term of its own.",
   "main": "index.js",
   "files": [
